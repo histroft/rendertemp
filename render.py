@@ -37,6 +37,7 @@ def find_blender() -> Optional[str]:
             r"C:\Program Files\Blender Foundation\Blender 5.0\blender.exe",
             r"C:\Program Files\Blender Foundation\Blender 4.5\blender.exe",
             r"C:\Program Files\Blender Foundation\Blender 4.4\blender.exe",
+            r"C:\Program Files\Blender Foundation\Blender 4.2\blender.exe",
         ]
         for path in possible_paths:
             if os.path.exists(path):

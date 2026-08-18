@@ -1,7 +1,74 @@
 import bpy
 import sys
 import math
+import os
 from mathutils import Vector
+
+
+# Blender 4.2+: Shade Auto Smooth создаёт модификатор Smooth by Angle.
+# Нулевой угол сохраняет плоские участки полотна плоскими и разделяет нормали
+# на любом реальном изломе геометрии. Значение можно переопределить на сервере
+# переменной окружения DOOR_AUTO_SMOOTH_ANGLE_DEG.
+AUTO_SMOOTH_ANGLE_DEGREES = float(
+    os.environ.get("DOOR_AUTO_SMOOTH_ANGLE_DEG", "0")
+)
+DOOR_MATERIAL_KEYWORDS = ("door_front", "door_body")
+
+
+def object_uses_material(obj, keywords):
+    """Проверить назначенные объекту материалы без зависимости от имени OBJ."""
+    return any(
+        slot.material
+        and any(keyword in slot.material.name.lower() for keyword in keywords)
+        for slot in obj.material_slots
+    )
+
+
+def apply_door_auto_smooth_42(obj, angle_degrees):
+    """Добавить Shade Auto Smooth / Smooth by Angle в Blender 4.2+."""
+    if bpy.app.version < (4, 2, 0):
+        raise RuntimeError(
+            "Рендер дверного полотна требует Blender 4.2 или новее; "
+            f"запущена версия {bpy.app.version_string}"
+        )
+    if not 0.0 <= angle_degrees <= 180.0:
+        raise ValueError(
+            "DOOR_AUTO_SMOOTH_ANGLE_DEG должен быть в диапазоне 0..180, "
+            f"получено {angle_degrees}"
+        )
+
+    bpy.ops.object.select_all(action='DESELECT')
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+
+    existing_modifiers = {modifier.as_pointer() for modifier in obj.modifiers}
+    result = bpy.ops.object.shade_auto_smooth(
+        use_auto_smooth=True,
+        angle=math.radians(angle_degrees),
+    )
+    created_modifiers = [
+        modifier
+        for modifier in obj.modifiers
+        if modifier.as_pointer() not in existing_modifiers
+    ]
+    smooth_modifier = next(
+        (modifier for modifier in reversed(created_modifiers) if modifier.type == 'NODES'),
+        None,
+    )
+
+    # В 4.2 автосглаживание загружает встроенный asset. В headless-режиме
+    # оператор может вернуть CANCELLED, поэтому не продолжаем с неверным shading.
+    if 'FINISHED' not in result or smooth_modifier is None:
+        raise RuntimeError(
+            "Blender не смог добавить Smooth by Angle к объекту "
+            f"{obj.name!r}: result={result}. Проверьте полную установку Blender 4.2 "
+            "и наличие встроенной библиотеки Essentials."
+        )
+
+    print(
+        f"Auto Smooth: {obj.name}, angle={angle_degrees:g}°, "
+        f"modifier={smooth_modifier.name}"
+    )
 
 argv = sys.argv
 argv = argv[argv.index("--") + 1:]
@@ -9,6 +76,7 @@ obj_path = argv[0]
 output_path = argv[1]
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
+print(f"Blender version: {bpy.app.version_string}")
 bpy.ops.wm.obj_import(filepath=obj_path)
 
 objs = [o for o in bpy.context.scene.objects if o.type == 'MESH']
@@ -18,15 +86,24 @@ if not objs:
 # Применяем сглаживание выборочно
 for obj in objs:
     if obj.type == 'MESH':
-        # Включаем сглаживание для всех объектов
-        obj.data.shade_smooth()
-
         # Объекты, которые НЕ должны иметь искусственного сглаживания
         flat_objects = ['casing', 'wall', 'floor', 'metal_frame']
+        is_door_leaf = (
+            any(keyword in obj.name.lower() for keyword in DOOR_MATERIAL_KEYWORDS)
+            or object_uses_material(obj, DOOR_MATERIAL_KEYWORDS)
+        )
+        is_flat_object = (
+            any(keyword in obj.name.lower() for keyword in flat_objects)
+            or object_uses_material(obj, flat_objects)
+        )
+
+        if is_door_leaf:
+            apply_door_auto_smooth_42(obj, AUTO_SMOOTH_ANGLE_DEGREES)
+        else:
+            obj.data.shade_smooth()
 
         # Если это обналичка, стена, пол или металлическая коробка - добавляем EdgeSplit
-        if any(keyword in obj.name.lower() for keyword in flat_objects) or \
-           any(slot.material and any(keyword in slot.material.name.lower() for keyword in flat_objects) for slot in obj.material_slots):
+        if is_flat_object:
             # Добавляем модификатор, который убирает "закругленный" эффект на плоских гранях
             obj.modifiers.new(name='EdgeSplit', type='EDGE_SPLIT')
 
@@ -219,7 +296,7 @@ for obj in bpy.context.scene.objects:
         continue
     for slot in obj.material_slots:
         mat = slot.material
-        if mat and ('door_front' in mat.name.lower() or 'door_body' in mat.name.lower()):
+        if mat and any(keyword in mat.name.lower() for keyword in DOOR_MATERIAL_KEYWORDS):
             door_meshes.append(obj)
             break
 
