@@ -15,14 +15,16 @@
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Всегда берём локальные модули RENDER_NEW. Родительская папка может содержать
+# другой проект с одноимённым config.py (например, WEB_NST).
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 
 
 
 import argparse
 from dataclasses import dataclass
-from typing import Optional, Tuple
+from typing import Dict, Optional, Tuple
 
 import config
 from door_builder import DoorBuilder
@@ -80,6 +82,13 @@ class DoorParams:
     texture_path_inner: Optional[str] = None
     wall_texture_path_inner: Optional[str] = None
     floor_texture_path_inner: Optional[str] = None
+
+    # Фрезеровка. Для одной фрезы достаточно cutter_dxf_path; для нескольких
+    # передаётся словарь {"номер слоя": "путь к DXF профиля"}.
+    cutter_dxf_path: Optional[str] = None
+    cutter_dxf_paths: Optional[Dict[str, str]] = None
+    milling_depth_mm: float = 1.5
+    milling_depths_mm: Optional[Dict[str, float]] = None
 
     def __post_init__(self):
         """Заполняем внутреннюю сторону, если не задана"""
@@ -255,6 +264,10 @@ def parse_args():
     parser.add_argument('--texture_inner', help='Текстура для внутренней стороны')
     parser.add_argument('--wall_texture_inner', help='Текстура стены (внутри)')
     parser.add_argument('--floor_texture_inner', help='Текстура пола (внутри)')
+
+    # Фрезеровка
+    parser.add_argument('--cutter-dxf', dest='cutter_dxf_path',
+                        help='DXF рабочего профиля фрезы')
 
     # Рендеринг
     parser.add_argument('--render', action='store_true',

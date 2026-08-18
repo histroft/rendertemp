@@ -14,8 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 # Импортируем константы из config
 from config import (
-    PROFILE_Z_MM, CENTER_Z_MM,
-    GROOVE_WIDTH_MM, GROOVE_RAISE_MM
+    PROFILE_Z_MM, CENTER_Z_MM
 )
 
 
@@ -153,64 +152,6 @@ def make_raised_panel_meshes(groups, scale, door_thickness, min_x_mm, min_y_mm,
                 [0, 4, 5], [0, 5, 1], [1, 5, 6], [1, 6, 2], [2, 6, 7], [2, 7, 3], [3, 7, 4], [3, 4, 0],
             ], dtype=np.int32)
             all_meshes.append(_mesh_with_uv(wv, wt))
-
-    return all_meshes
-
-
-def make_groove_meshes(panel_lines_raw, scale, door_thickness, min_x_mm, min_y_mm,
-                       door_width, door_height,
-                       groove_width_mm=GROOVE_WIDTH_MM, raise_mm=GROOVE_RAISE_MM):
-    """Создает меши для groove-валиков"""
-
-    def to_m(x_mm, y_mm):
-        return (x_mm - min_x_mm) * scale, (y_mm - min_y_mm) * scale
-
-    half_w = (groove_width_mm * 0.5) * scale
-    z0 = door_thickness
-    z1 = door_thickness + raise_mm * 0.001
-
-    def uv(xm, ym):
-        return [xm / door_width, ym / door_height]
-
-    all_meshes = []
-    for (x1, y1, x2, y2) in panel_lines_raw:
-        ax, ay = to_m(x1, y1)
-        bx, by = to_m(x2, y2)
-        dx, dy = bx - ax, by - ay
-        L = math.hypot(dx, dy)
-        if L < 1e-6:
-            continue
-        ux, uy = dx / L, dy / L
-        px, py = -uy, ux
-
-        c0 = (ax + px * half_w, ay + py * half_w)
-        c1 = (ax - px * half_w, ay - py * half_w)
-        c2 = (bx - px * half_w, by - py * half_w)
-        c3 = (bx + px * half_w, by + py * half_w)
-
-        verts = np.array([
-            [c0[0], c0[1], z0], [c1[0], c1[1], z0],
-            [c2[0], c2[1], z0], [c3[0], c3[1], z0],
-            [c0[0], c0[1], z1], [c1[0], c1[1], z1],
-            [c2[0], c2[1], z1], [c3[0], c3[1], z1],
-        ], dtype=np.float64)
-
-        tris = np.array([
-            [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4],
-            [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6],
-            [3, 0, 4], [3, 4, 7],
-        ], dtype=np.int32)
-
-        m = o3d.geometry.TriangleMesh()
-        m.vertices = o3d.utility.Vector3dVector(verts)
-        m.triangles = o3d.utility.Vector3iVector(tris)
-        uvs = []
-        for tri in tris:
-            for vi in tri:
-                uvs.append(uv(verts[vi][0], verts[vi][1]))
-        m.triangle_uvs = o3d.utility.Vector2dVector(np.array(uvs, dtype=np.float64))
-        m.compute_vertex_normals()
-        all_meshes.append(m)
 
     return all_meshes
 

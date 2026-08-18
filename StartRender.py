@@ -1,7 +1,7 @@
 """Преобразование тела договора WEB_NST в параметры RENDER_NEW.
 
 WEB_NST передаёт словарь ``data`` без преобразований. Дополнительно запрос
-содержит только четыре выбранные текстуры стены и пола. Вся расшифровка
+может содержать текстуры сцены и DXF-профили фрез. Вся расшифровка
 заказа, включая комплект OBJ+MTL фурнитуры, находится в этом модуле.
 """
 
@@ -189,9 +189,13 @@ def build_door_params(
     floor_texture_path: str | None = None,
     wall_texture_path_inner: str | None = None,
     floor_texture_path_inner: str | None = None,
+    cutter_dxf_path: str | None = None,
+    cutter_dxf_paths: dict[str, str] | None = None,
+    milling_depth_mm: float = 1.5,
+    milling_depths_mm: dict[str, float] | None = None,
     output_dir: str | os.PathLike[str] | None = None,
 ) -> DoorParams:
-    """Собрать ``DoorParams`` только из тела договора и текстур сцены."""
+    """Собрать ``DoorParams`` из тела договора, текстур сцены и DXF фрез."""
     if not isinstance(string_params, dict):
         raise ValueError("Поле data должно содержать объект с данными договора")
     if "панель" in str(string_params.get("model") or "").casefold():
@@ -318,6 +322,10 @@ def build_door_params(
             floor_texture_path_inner,
             SCENE_DEFAULTS["floor_texture_path_inner"],
         ),
+        cutter_dxf_path=cutter_dxf_path,
+        cutter_dxf_paths=cutter_dxf_paths,
+        milling_depth_mm=milling_depth_mm,
+        milling_depths_mm=milling_depths_mm,
         peephole_path=str(peephole_path) if peep_enabled else None,
         peephole_pos=peephole_pos,
     )
@@ -330,6 +338,10 @@ def Render(
     floor_texture_path: str | None = None,
     wall_texture_path_inner: str | None = None,
     floor_texture_path_inner: str | None = None,
+    cutter_dxf_path: str | None = None,
+    cutter_dxf_paths: dict[str, str] | None = None,
+    milling_depth_mm: float = 1.5,
+    milling_depths_mm: dict[str, float] | None = None,
     output_dir: str | os.PathLike[str] | None = None,
 ) -> dict[str, Any]:
     """Сформировать параметры из тела договора и запустить рендер."""
@@ -339,6 +351,10 @@ def Render(
         floor_texture_path=floor_texture_path,
         wall_texture_path_inner=wall_texture_path_inner,
         floor_texture_path_inner=floor_texture_path_inner,
+        cutter_dxf_path=cutter_dxf_path,
+        cutter_dxf_paths=cutter_dxf_paths,
+        milling_depth_mm=milling_depth_mm,
+        milling_depths_mm=milling_depths_mm,
         output_dir=output_dir,
     )
     results = generate_door(params)
@@ -590,6 +606,10 @@ def create_app():
                 floor_texture_path=payload.get("floor_texture_path"),
                 wall_texture_path_inner=payload.get("wall_texture_path_inner"),
                 floor_texture_path_inner=payload.get("floor_texture_path_inner"),
+                cutter_dxf_path=payload.get("cutter_dxf_path"),
+                cutter_dxf_paths=payload.get("cutter_dxf_paths"),
+                milling_depth_mm=payload.get("milling_depth_mm", 1.5),
+                milling_depths_mm=payload.get("milling_depths_mm"),
                 output_dir=output_dir,
             )
             missing = [
