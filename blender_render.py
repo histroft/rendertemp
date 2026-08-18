@@ -24,6 +24,68 @@ def object_uses_material(obj, keywords):
     )
 
 
+def load_smooth_by_angle_node_group():
+    """Синхронно загрузить штатный asset для headless-режима Blender."""
+    node_group_name = "Smooth by Angle"
+    existing = bpy.data.node_groups.get(node_group_name)
+    if existing is not None:
+        return existing
+
+    resource_root = bpy.utils.resource_path('LOCAL')
+    asset_candidates = (
+        # Blender 4.2 LTS
+        os.path.join(
+            resource_root,
+            "datafiles", "assets", "geometry_nodes", "smooth_by_angle.blend",
+        ),
+        # Более новые версии Blender с объединённой Essentials-библиотекой
+        os.path.join(
+            resource_root,
+            "datafiles", "assets", "nodes", "geometry_nodes_essentials.blend",
+        ),
+    )
+    for asset_path in asset_candidates:
+        if not os.path.isfile(asset_path):
+            continue
+        with bpy.data.libraries.load(asset_path, assets_only=True) as (data_from, data_to):
+            if node_group_name not in data_from.node_groups:
+                continue
+            data_to.node_groups = [node_group_name]
+        loaded = bpy.data.node_groups.get(node_group_name)
+        if loaded is not None:
+            return loaded
+
+    raise RuntimeError(
+        "В установке Blender не найден штатный asset Smooth by Angle. "
+        "Установите полную сборку Blender 4.2 LTS вместе с библиотекой Essentials."
+    )
+
+
+def add_smooth_by_angle_from_asset(obj, angle_radians):
+    """Добавить тот же модификатор напрямую, если оператор отменён в background."""
+    node_group = load_smooth_by_angle_node_group()
+    modifier = obj.modifiers.new(name="Smooth by Angle", type='NODES')
+    modifier.node_group = node_group
+
+    angle_socket = next(
+        (
+            item
+            for item in node_group.interface.items_tree
+            if getattr(item, "item_type", None) == 'SOCKET'
+            and getattr(item, "in_out", None) == 'INPUT'
+            and getattr(item, "socket_type", None) == 'NodeSocketFloat'
+            and item.name == "Angle"
+        ),
+        None,
+    )
+    if angle_socket is None:
+        obj.modifiers.remove(modifier)
+        raise RuntimeError("В asset Smooth by Angle не найден вход Angle")
+    modifier[angle_socket.identifier] = angle_radians
+    obj.update_tag()
+    return modifier
+
+
 def apply_door_auto_smooth_42(obj, angle_degrees):
     """Добавить Shade Auto Smooth / Smooth by Angle в Blender 4.2+."""
     if bpy.app.version < (4, 2, 0):
@@ -56,14 +118,16 @@ def apply_door_auto_smooth_42(obj, angle_degrees):
         None,
     )
 
-    # В 4.2 автосглаживание загружает встроенный asset. В headless-режиме
-    # оператор может вернуть CANCELLED, поэтому не продолжаем с неверным shading.
+    # В 4.2 автосглаживание загружает встроенный asset. Если асинхронный
+    # оператор отменён в background, загружаем тот же asset синхронно.
     if 'FINISHED' not in result or smooth_modifier is None:
-        raise RuntimeError(
-            "Blender не смог добавить Smooth by Angle к объекту "
-            f"{obj.name!r}: result={result}. Проверьте полную установку Blender 4.2 "
-            "и наличие встроенной библиотеки Essentials."
+        for modifier in created_modifiers:
+            obj.modifiers.remove(modifier)
+        smooth_modifier = add_smooth_by_angle_from_asset(
+            obj,
+            math.radians(angle_degrees),
         )
+        print(f"Shade Auto Smooth operator fallback: result={result}")
 
     print(
         f"Auto Smooth: {obj.name}, angle={angle_degrees:g}°, "
